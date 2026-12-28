@@ -1,0 +1,156 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // Server-owned profile fields: never client-writable (AGENT.md §6.2).
+    function serverOwnedProfileFields() {
+      return ['targets', 'streak', 'location', 'lastReminderDate'];
+    }
+
+    // `YYYY-MM-DD`. Format only: the API is authoritative for semantics (PRD-00 D6).
+    function isDateKey(v) {
+      return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function numInRange(v, lo, hi) { return v is number && v >= lo && v <= hi; }
+
+    // ---- Log shapes (PRD-02 §1.2) -------------------------------------------
+    // Firestore rules have no loops, so each value shape is an explicit chain.
+
+    function validWaterValue(v) {
+      return v is map
+        && v.keys().hasOnly(['ml'])
+        && v.get('ml', null) is int
+        && v.get('ml', 0) >= 1 && v.get('ml', 0) <= 5000;
+    }
+
+    function validMealValue(v) {
+      return v is map
+        && v.keys().hasAll(['name', 'mealType', 'kcal', 'proteinG', 'carbsG', 'fatG', 'source'])
+        && v.keys().hasOnly(
+             ['name', 'mealType', 'kcal', 'proteinG', 'carbsG', 'fatG', 'servingG', 'source'])
+        && v.get('name', '') is string
+        && v.get('name', '').size() >= 1 && v.get('name', '').size() <= 120
+        && v.get('mealType', '') in ['breakfast', 'lunch', 'dinner', 'snack']
+        && numInRange(v.get('kcal', null), 0, 5000)
+        && numInRange(v.get('proteinG', null), 0, 500)
+        && numInRange(v.get('carbsG', null), 0, 1000)
+        && numInRange(v.get('fatG', null), 0, 500)
+        && v.get('source', '') in ['off', 'manual']
+        && (!('servingG' in v) || numInRange(v.get('servingG', null), 1, 5000));
+    }
+
+    function validWorkoutValue(v) {
+      return v is map
+        && v.keys().hasOnly(['activity', 'durationMin', 'kcalBurned'])
+        && v.get('activity', '') in
+             ['walking', 'jogging', 'running', 'cycling', 'swimming',
+              'other', 'strength', 'yoga', 'hiit', 'badminton', 'football']
+        && v.get('durationMin', null) is int
+        && v.get('durationMin', 0) >= 1 && v.get('durationMin', 0) <= 600
+        && v.get('kcalBurned', null) is int
+        && v.get('kcalBurned', 0) >= 0 && v.get('kcalBurned', 0) <= 10000;
+    }
+
+    // dateKey on a sleep log is the wake-up date (PRD-01 §3.8).
+    function validSleepValue(v) {
+      return v is map
+        && v.keys().hasOnly(['hours'])
+        && numInRange(v.get('hours', null), 0, 24);
+    }
+
+    function validWeightValue(v) {
+      return v is map
+        && v.keys().hasOnly(['kg'])
+        && numInRange(v.get('kg', null), 30, 250);
+    }
+
+    function validValue(type, v) {
+      return (type == 'water' && validWaterValue(v))
+          || (type == 'meal' && validMealValue(v))
+          || (type == 'workout' && validWorkoutValue(v))
+          || (type == 'sleep' && validSleepValue(v))
+          || (type == 'weight' && validWeightValue(v));
+    }
+
+    // Required log envelope: type, loggedAt, dateKey, createdAt, value.
+    function validLogShape(d) {
+      return d.keys().hasAll(['type', 'loggedAt', 'dateKey', 'createdAt', 'value'])
+          && d.keys().hasOnly(['type', 'loggedAt', 'dateKey', 'createdAt', 'value'])
+          && d.get('type', '') in ['meal', 'water', 'workout', 'sleep', 'weight']
+          && d.get('loggedAt', null) is timestamp
+          && isDateKey(d.get('dateKey', ''))
+          && validValue(d.get('type', ''), d.get('value', null));
+    }
+
+    function validLog(d) {
+      return validLogShape(d) && d.get('createdAt', null) == request.time;
+    }
+
+    // ---- Food cache (shared, no personal data; PRD-02 §2.3) -----------------
+    function validFoodItem(i) {
+      return i is map
+        && i.keys().hasAll(['name', 'kcalPer100g'])
+        && i.keys().hasOnly(
+             ['name', 'brand', 'kcalPer100g', 'proteinPer100g',
+              'carbsPer100g', 'fatPer100g', 'servingG'])
+        && i.get('name', '') is string
+        && i.get('name', '').size() >= 1 && i.get('name', '').size() <= 200
+        && (!('brand' in i)
+            || (i.get('brand', '') is string && i.get('brand', '').size() <= 200))
+        && numInRange(i.get('kcalPer100g', null), 0, 900)
+        && (!('proteinPer100g' in i) || numInRange(i.get('proteinPer100g', null), 0, 1000))
+        && (!('carbsPer100g' in i) || numInRange(i.get('carbsPer100g', null), 0, 1000))
+        && (!('fatPer100g' in i) || numInRange(i.get('fatPer100g', null), 0, 1000))
+        && (!('servingG' in i) || numInRange(i.get('servingG', null), 1, 5000));
+    }
+
+    function validFoodCache(d) {
+      return d.keys().hasAll(['query', 'items', 'cachedAt'])
+          && d.keys().hasOnly(['query', 'items', 'cachedAt'])
+          && d.get('query', '') is string
+          && d.get('query', '').size() >= 1 && d.get('query', '').size() <= 200
+          && d.get('cachedAt', null) is timestamp
+          && d.get('items', null) is list
+          && d.get('items', []).size() <= 25
+          && d.get('items', []).all(i, validFoodItem(i));
+    }
+
+    // ---- Users --------------------------------------------------------------
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && !request.resource.data.keys().hasAny(serverOwnedProfileFields());
+      allow update: if isOwner(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+             .hasAny(serverOwnedProfileFields().concat(['createdAt']));
+      allow delete: if false;
+
+      match /logs/{logId} {
+        allow read, delete: if isOwner(uid);
+        // Create: timestamps must be server-set, so offline writes can't forge
+        // a historical loggedAt. Date edits happen in `value`, not `loggedAt`.
+        allow create: if isOwner(uid) && validLog(request.resource.data);
+        // Update: field set and createdAt are immutable; loggedAt must match.
+        allow update: if isOwner(uid)
+          && request.resource.data.keys() == resource.data.keys()
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.loggedAt == resource.data.loggedAt
+          && validLogShape(request.resource.data);
+      }
+
+      match /daily/{d}  { allow read: if isOwner(uid); allow write: if false; }
+      match /weekly/{w} { allow read: if isOwner(uid); allow write: if false; }
+    }
+
+    match /foodCache/{id} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && validFoodCache(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}

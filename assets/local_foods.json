@@ -1,0 +1,26 @@
+{
+  "approximate": true,
+  "source": "Approximate typical values per serving, compiled for coursework from the Malaysian Food Composition Database (MyFCD, Ministry of Health Malaysia, myfcd.moh.gov.my) and common published serving sizes. Values vary by recipe; general guidance only. Team to verify each entry against MyFCD before submission (docs/DECISIONS.md D19).",
+  "foods": [
+    { "name": "Nasi lemak (with egg, sambal, anchovies, peanuts)", "aliases": ["nasi lemak"], "servingG": 300, "kcal": 640, "proteinG": 18, "carbsG": 80, "fatG": 27 },
+    { "name": "Roti canai (1 piece)", "aliases": ["roti canai", "roti"], "servingG": 95, "kcal": 300, "proteinG": 6, "carbsG": 38, "fatG": 14 },
+    { "name": "Roti telur (1 piece)", "aliases": ["roti telur"], "servingG": 130, "kcal": 380, "proteinG": 12, "carbsG": 40, "fatG": 19 },
+    { "name": "Nasi goreng kampung", "aliases": ["nasi goreng", "fried rice"], "servingG": 350, "kcal": 640, "proteinG": 20, "carbsG": 85, "fatG": 24 },
+    { "name": "Mee goreng mamak", "aliases": ["mee goreng", "fried noodles"], "servingG": 320, "kcal": 660, "proteinG": 18, "carbsG": 85, "fatG": 27 },
+    { "name": "Char kuey teow", "aliases": ["char kway teow", "ckt"], "servingG": 320, "kcal": 740, "proteinG": 22, "carbsG": 80, "fatG": 37 },
+    { "name": "Chicken rice (steamed)", "aliases": ["nasi ayam", "chicken rice"], "servingG": 350, "kcal": 600, "proteinG": 28, "carbsG": 75, "fatG": 20 },
+    { "name": "Laksa (curry)", "aliases": ["curry laksa", "laksa"], "servingG": 450, "kcal": 590, "proteinG": 24, "carbsG": 55, "fatG": 30 },
+    { "name": "Asam laksa", "aliases": ["asam laksa", "penang laksa"], "servingG": 450, "kcal": 400, "proteinG": 18, "carbsG": 65, "fatG": 7 },
+    { "name": "Satay (chicken, 5 sticks with peanut sauce)", "aliases": ["satay", "sate"], "servingG": 180, "kcal": 420, "proteinG": 32, "carbsG": 15, "fatG": 26 },
+    { "name": "Nasi kerabu", "aliases": ["nasi kerabu"], "servingG": 350, "kcal": 560, "proteinG": 20, "carbsG": 80, "fatG": 18 },
+    { "name": "Mee rebus", "aliases": ["mee rebus"], "servingG": 450, "kcal": 560, "proteinG": 18, "carbsG": 80, "fatG": 18 },
+    { "name": "Wantan mee (dry)", "aliases": ["wonton mee", "wantan mee"], "servingG": 300, "kcal": 410, "proteinG": 18, "carbsG": 55, "fatG": 13 },
+    { "name": "Thosai (plain, with chutney)", "aliases": ["thosai", "dosa"], "servingG": 150, "kcal": 250, "proteinG": 6, "carbsG": 42, "fatG": 6 },
+    { "name": "Nasi campur (rice, 1 vegetable, 1 meat)", "aliases": ["nasi campur", "economy rice", "mixed rice"], "servingG": 400, "kcal": 650, "proteinG": 25, "carbsG": 85, "fatG": 22 },
+    { "name": "Rendang daging (1 serving)", "aliases": ["rendang", "beef rendang"], "servingG": 120, "kcal": 280, "proteinG": 22, "carbsG": 6, "fatG": 19 },
+    { "name": "Kuih seri muka (1 piece)", "aliases": ["kuih", "seri muka"], "servingG": 60, "kcal": 160, "proteinG": 2, "carbsG": 26, "fatG": 5 },
+    { "name": "Teh tarik (1 cup)", "aliases": ["teh tarik", "milk tea"], "servingG": 250, "kcal": 180, "proteinG": 4, "carbsG": 28, "fatG": 5 },
+    { "name": "Milo ais (1 glass)", "aliases": ["milo"], "servingG": 300, "kcal": 210, "proteinG": 5, "carbsG": 35, "fatG": 5 },
+    { "name": "Cendol (1 bowl)", "aliases": ["cendol", "chendol"], "servingG": 300, "kcal": 400, "proteinG": 4, "carbsG": 60, "fatG": 16 }
+  ]
+}

@@ -1,0 +1,552 @@
+openapi: 3.0.3
+info:
+  title: VitalHabit In-House API
+  version: 1.0.0
+  description: |
+    Custom health logic for VitalHabit (PRD-03). Every route except `GET /health`
+    requires a Firebase ID token (`Authorization: Bearer <token>`); the uid is
+    taken from the token only. `POST /api/jobs/daily-reminder` is protected by the
+    `x-cron-secret` header instead.
+
+    Advice responses carry `"disclaimer": "General wellness guidance only. Not medical advice."`
+servers:
+  - url: http://localhost:8080
+    description: Local development
+  - url: https://{host}
+    description: Deployed (Render/Railway)
+    variables:
+      host:
+        default: vitalhabit-api.onrender.com
+
+security:
+  - firebaseIdToken: []
+
+tags:
+  - name: health
+    description: Liveness
+  - name: targets
+  - name: weather
+    description: P3 OpenWeather (server-side only)
+  - name: score
+  - name: workout
+  - name: weekly
+  - name: jobs
+
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [health]
+      summary: Liveness check (public, touches no provider)
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version, time]
+                properties:
+                  status: { type: string, example: ok }
+                  version: { type: string, example: 1.0.0 }
+                  time: { type: string, format: date-time }
+
+  /api/targets:
+    post:
+      operationId: computeTargets
+      tags: [targets]
+      summary: Compute and store BMR, TDEE, calorie target, macros and water target
+      description: |
+        Order: BMR → TDEE → raw target → floor → round → macros from the rounded target.
+        BMI < 18.5 with goal `lose` is computed as `maintain` (SAF-03). When
+        `applySuggestionWeek` is given, the stored suggestion for that week is applied
+        (floor re-checked, macros recomputed) — see DECISIONS D7.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TargetsRequest' }
+            example:
+              {
+                sex: male,
+                age: 25,
+                heightCm: 175,
+                weightKg: 70,
+                activityLevel: moderate,
+                goal: lose,
+                weeklyRateKg: 0.5,
+              }
+      responses:
+        '200':
+          description: Targets stored on `users/{uid}.targets`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TargetsResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthInvalid' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/location:
+    put:
+      operationId: setLocation
+      tags: [weather]
+      summary: Geocode the user's city (OpenWeather Geocoding, limit 1) and store it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [city]
+              properties:
+                city:
+                  { type: string, minLength: 2, maxLength: 80, example: Petaling Jaya }
+      responses:
+        '200':
+          description: Stored location
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Location' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthInvalid' }
+        '404':
+          description: CITY_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: PROVIDER_UNAVAILABLE — geocoding is down (DECISIONS D12)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/weather/today:
+    get:
+      operationId: getWeatherToday
+      tags: [weather]
+      summary: Today's weather, tip and hydration bonus (cached 30 min, 3 s timeout)
+      description: |
+        Never 5xx because the provider is down. Live → last stored weather for today
+        (`stale: true`) → `available: false` with bonus 0.
+      responses:
+        '200':
+          description: Weather (or unavailable)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeatherResponse' }
+        '401': { $ref: '#/components/responses/AuthInvalid' }
+        '409': { $ref: '#/components/responses/ProfileIncomplete' }
+
+  /api/score/daily:
+    get:
+      operationId: getDailyScore
+      tags: [score]
+      summary: Compute, store and return the daily score (default today)
+      parameters:
+        - name: date
+          in: query
+          required: false
+          schema: { type: string, format: date, example: '2026-11-29' }
+      responses:
+        '200':
+          description: Daily score; `users/{uid}/daily/{date}` and the streak are written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DailyResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthInvalid' }
+        '409': { $ref: '#/components/responses/ProfileIncomplete' }
+
+  /api/daily/recompute:
+    post:
+      operationId: recomputeDaily
+      tags: [score]
+      summary: Recompute after a log write (what the app calls, debounced)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                date: { type: string, format: date }
+      responses:
+        '200':
+          description: Daily score
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DailyResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthInvalid' }
+        '409': { $ref: '#/components/responses/ProfileIncomplete' }
+
+  /api/workout/burn:
+    post:
+      operationId: estimateBurn
+      tags: [workout]
+      summary: Estimate calories burned (MET × kg × hours)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [activity, durationMin]
+              properties:
+                activity: { $ref: '#/components/schemas/Activity' }
+                durationMin: { type: integer, minimum: 1, maximum: 600 }
+                weightKg:
+                  {
+                    type: number,
+                    minimum: 30,
+                    maximum: 250,
+                    description: Defaults to the profile weight,
+                  }
+            example: { activity: jogging, durationMin: 30, weightKg: 70 }
+      responses:
+        '200':
+          description: Burn estimate
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  activity: { $ref: '#/components/schemas/Activity' }
+                  met: { type: number, example: 7 }
+                  durationMin: { type: integer, example: 30 }
+                  kcalBurned: { type: integer, example: 245 }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthInvalid' }
+        '409': { $ref: '#/components/responses/ProfileIncomplete' }
+
+  /api/insights/weekly:
+    get:
+      operationId: getWeeklyInsights
+      tags: [weekly]
+      summary: Weekly report and rule-based insights (writes `weekly/{week}`)
+      parameters:
+        - name: week
+          in: query
+          required: false
+          description: ISO week; defaults to the last completed week
+          schema: { type: string, pattern: '^\d{4}-W\d{2}$', example: 2026-W47 }
+      responses:
+        '200':
+          description: Weekly report
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeeklyResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthInvalid' }
+        '409': { $ref: '#/components/responses/ProfileIncomplete' }
+
+  /api/goals/suggest:
+    post:
+      operationId: suggestGoals
+      tags: [weekly]
+      summary: Suggest next week's targets (writes `weekly/{week}.suggestion`)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                week: { type: string, example: 2026-W47 }
+      responses:
+        '200':
+          description: Suggestion
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GoalSuggestion' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/AuthInvalid' }
+        '409': { $ref: '#/components/responses/ProfileIncomplete' }
+
+  /api/jobs/daily-reminder:
+    post:
+      operationId: runDailyReminder
+      tags: [jobs]
+      summary: Send FCM reminders to users with nothing logged today (cron, every 15 min)
+      security:
+        - cronSecret: []
+      responses:
+        '200':
+          description: Job result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  checked: { type: integer }
+                  sent: { type: integer }
+        '403':
+          description: FORBIDDEN — missing or wrong `x-cron-secret`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+components:
+  securitySchemes:
+    firebaseIdToken:
+      type: http
+      scheme: bearer
+      bearerFormat: Firebase ID token
+    cronSecret:
+      type: apiKey
+      in: header
+      name: x-cron-secret
+
+  responses:
+    ValidationError:
+      description: VALIDATION_ERROR
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    AuthInvalid:
+      description: AUTH_INVALID
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: NOT_FOUND
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ProfileIncomplete:
+      description: PROFILE_INCOMPLETE — targets or location not set yet
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: RATE_LIMITED — 100 requests / 15 min per uid
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                [
+                  VALIDATION_ERROR,
+                  AUTH_INVALID,
+                  FORBIDDEN,
+                  CITY_NOT_FOUND,
+                  NOT_FOUND,
+                  PROFILE_INCOMPLETE,
+                  RATE_LIMITED,
+                  PROVIDER_UNAVAILABLE,
+                  INTERNAL,
+                ]
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  path: { type: string }
+                  message: { type: string }
+
+    Disclaimer:
+      type: string
+      enum: ['General wellness guidance only. Not medical advice.']
+
+    Activity:
+      type: string
+      enum:
+        [
+          walking,
+          jogging,
+          running,
+          cycling,
+          swimming,
+          strength,
+          yoga,
+          hiit,
+          badminton,
+          football,
+          other,
+        ]
+
+    TargetsRequest:
+      type: object
+      required: [sex, age, heightCm, weightKg, activityLevel, goal]
+      properties:
+        sex: { type: string, enum: [male, female, other] }
+        age: { type: integer, minimum: 18, maximum: 80 }
+        heightCm: { type: number, minimum: 120, maximum: 230 }
+        weightKg: { type: number, minimum: 30, maximum: 250 }
+        activityLevel:
+          { type: string, enum: [sedentary, light, moderate, active, very_active] }
+        goal: { type: string, enum: [lose, maintain, gain] }
+        weeklyRateKg: { type: number, minimum: 0.1, maximum: 1.0, default: 0.5 }
+        applySuggestionWeek: { type: string, example: 2026-W47 }
+
+    Macros:
+      type: object
+      properties:
+        proteinG: { type: integer }
+        carbsG: { type: integer }
+        fatG: { type: integer }
+
+    TargetsResponse:
+      type: object
+      required:
+        [
+          bmr,
+          tdee,
+          calorieTarget,
+          floorApplied,
+          macros,
+          waterTargetMl,
+          bmi,
+          goal,
+          flags,
+          disclaimer,
+        ]
+      properties:
+        bmr: { type: integer, example: 1674 }
+        tdee: { type: integer, example: 2594 }
+        calorieTarget: { type: integer, example: 2044 }
+        floorApplied: { type: boolean }
+        floorNote: { type: string }
+        lowBmiNote: { type: string }
+        macros: { $ref: '#/components/schemas/Macros' }
+        waterTargetMl: { type: integer, example: 2450 }
+        bmi: { type: number, example: 22.9 }
+        goal: { type: string, enum: [lose, maintain, gain] }
+        flags:
+          type: array
+          items: { type: string, enum: [LOW_BMI, FLOOR_APPLIED] }
+        disclaimer: { $ref: '#/components/schemas/Disclaimer' }
+
+    Location:
+      type: object
+      properties:
+        city: { type: string }
+        country: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+
+    WeatherResponse:
+      type: object
+      required: [city, available, hydrationBonusMl, attribution, disclaimer]
+      properties:
+        city: { type: string }
+        available: { type: boolean }
+        stale:
+          { type: boolean, description: Served from the last stored weather for today }
+        tempC: { type: number, nullable: true }
+        condition: { type: string, nullable: true }
+        hydrationBonusMl: { type: integer, enum: [0, 250, 500] }
+        tip: { type: string, nullable: true }
+        attribution: { type: string, enum: [Weather data by OpenWeather] }
+        disclaimer: { $ref: '#/components/schemas/Disclaimer' }
+
+    DailyResponse:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        intake:
+          type: object
+          properties:
+            kcal: { type: integer }
+            waterMl: { type: integer }
+            activeMin: { type: integer }
+            sleepHours: { type: number }
+        waterGoalMl: { type: integer }
+        hydrationBonusMl: { type: integer }
+        components:
+          type: object
+          properties:
+            calories: { type: number }
+            water: { type: number }
+            exercise: { type: number }
+            sleep: { type: number }
+            streak: { type: number }
+        streak: { type: integer }
+        score: { type: integer, minimum: 0, maximum: 100 }
+        label: { type: string, enum: [Excellent, Good, Fair, Needs attention] }
+        disclaimer: { $ref: '#/components/schemas/Disclaimer' }
+
+    DayScore:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        score: { type: integer, nullable: true }
+
+    WeeklyResponse:
+      type: object
+      properties:
+        week: { type: string }
+        avgScore: { type: integer, nullable: true }
+        daysLogged: { type: integer }
+        bestDay:
+          {
+            type: object,
+            nullable: true,
+            allOf: [{ $ref: '#/components/schemas/DayScore' }],
+          }
+        worstDay:
+          {
+            type: object,
+            nullable: true,
+            allOf: [{ $ref: '#/components/schemas/DayScore' }],
+          }
+        trend:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items: { $ref: '#/components/schemas/DayScore' }
+        insights:
+          type: array
+          maxItems: 4
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                enum:
+                  [
+                    INS-WATER-WEEKEND,
+                    INS-LATE-CAL,
+                    INS-CAL-OVER,
+                    INS-SLEEP-LOW,
+                    INS-EXERCISE-LOW,
+                    INS-LOW-LOGGING,
+                  ]
+              severity: { type: string, enum: [warn, info] }
+              message: { type: string }
+        disclaimer: { $ref: '#/components/schemas/Disclaimer' }
+
+    GoalSuggestion:
+      type: object
+      properties:
+        week: { type: string }
+        goal: { type: string, enum: [lose, maintain, gain] }
+        calorieTarget: { type: integer }
+        waterTargetMl: { type: integer }
+        adherence: { type: number }
+        weightSlopeKgPerWeek: { type: number, nullable: true }
+        flags:
+          type: array
+          items:
+            {
+              type: string,
+              enum: [LOW_BMI, FLOOR_APPLIED, FAST_CHANGE, LOW_ADHERENCE, NO_WEIGHT_TREND],
+            }
+        rationale:
+          type: array
+          items: { type: string }
+        disclaimer: { $ref: '#/components/schemas/Disclaimer' }

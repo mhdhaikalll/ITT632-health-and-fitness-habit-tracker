@@ -1,0 +1,20 @@
+{
+  "_comment": "Template only. Download the real google-services.json for the DEV Firebase project (Project settings > Your apps > Android, package com.example.health_fitness_tracker) or run `flutterfire configure`, and save it next to this file. The real file is gitignored and must never be committed.",
+  "project_info": {
+    "project_number": "000000000000",
+    "project_id": "your-dev-project-id",
+    "storage_bucket": "your-dev-project-id.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+        "android_client_info": { "package_name": "com.example.health_fitness_tracker" }
+      },
+      "oauth_client": [],
+      "api_key": [{ "current_key": "REPLACE_ME" }],
+      "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+    }
+  ],
+  "configuration_version": "1"
+}

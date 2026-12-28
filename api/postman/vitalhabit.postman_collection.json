@@ -1,0 +1,654 @@
+{
+  "info": {
+    "name": "VitalHabit API",
+    "description": "In-house API (PRD-03). Set baseUrl, idToken (a Firebase ID token for a test user) and cronSecret in the environment. Run in order for the demo (PRD-00 §9).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{idToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "idToken",
+      "value": ""
+    },
+    {
+      "key": "cronSecret",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health (public)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(200));",
+              "pm.test('status ok field', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Targets — no token → 401",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(401));",
+              "pm.test('AUTH_INVALID', () => pm.expect(pm.response.json().error.code).to.eql('AUTH_INVALID'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/targets",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "targets"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Targets T1 (maintain)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(200));",
+              "pm.test('has disclaimer', () => pm.expect(pm.response.json().disclaimer).to.eql('General wellness guidance only. Not medical advice.'));",
+              "pm.test('T1 2594', () => pm.expect(pm.response.json().calorieTarget).to.eql(2594));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sex\": \"male\",\n  \"age\": 25,\n  \"heightCm\": 175,\n  \"weightKg\": 70,\n  \"activityLevel\": \"moderate\",\n  \"goal\": \"maintain\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/targets",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "targets"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Targets T3 (floor case)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(200));",
+              "pm.test('has disclaimer', () => pm.expect(pm.response.json().disclaimer).to.eql('General wellness guidance only. Not medical advice.'));",
+              "pm.test('floor 1200', () => { const b = pm.response.json(); pm.expect(b.calorieTarget).to.eql(1200); pm.expect(b.floorApplied).to.eql(true); pm.expect(b.floorNote).to.be.a('string'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sex\": \"female\",\n  \"age\": 30,\n  \"heightCm\": 160,\n  \"weightKg\": 60,\n  \"activityLevel\": \"sedentary\",\n  \"goal\": \"lose\",\n  \"weeklyRateKg\": 0.5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/targets",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "targets"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Targets SAF-02 (rate 1.2 → 400)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sex\": \"male\",\n  \"age\": 25,\n  \"heightCm\": 175,\n  \"weightKg\": 70,\n  \"activityLevel\": \"moderate\",\n  \"goal\": \"lose\",\n  \"weeklyRateKg\": 1.2\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/targets",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "targets"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Targets T2 (lose 0.5) — leaves the user on 2044",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(200));",
+              "pm.test('T2 2044', () => pm.expect(pm.response.json().calorieTarget).to.eql(2044));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sex\": \"male\",\n  \"age\": 25,\n  \"heightCm\": 175,\n  \"weightKg\": 70,\n  \"activityLevel\": \"moderate\",\n  \"goal\": \"lose\",\n  \"weeklyRateKg\": 0.5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/targets",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "targets"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Location (P3 geocoding)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(200));",
+              "pm.test('has coords', () => pm.expect(pm.response.json().lat).to.be.a('number'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"city\": \"Petaling Jaya\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/location",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "location"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Location unknown → 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(404));",
+              "pm.test('CITY_NOT_FOUND', () => pm.expect(pm.response.json().error.code).to.eql('CITY_NOT_FOUND'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"city\": \"Qwertyuiopville\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/location",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "location"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Weather today (P3)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(200));",
+              "pm.test('attribution', () => pm.expect(pm.response.json().attribution).to.eql('Weather data by OpenWeather'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/weather/today",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "weather",
+            "today"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Daily score (today)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(200));",
+              "pm.test('has disclaimer', () => pm.expect(pm.response.json().disclaimer).to.eql('General wellness guidance only. Not medical advice.'));",
+              "pm.test('score 0–100', () => { const s = pm.response.json().score; pm.expect(s).to.be.within(0, 100); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/score/daily",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "score",
+            "daily"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Daily recompute",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/daily/recompute",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "daily",
+            "recompute"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Workout burn B1",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(200));",
+              "pm.test('B1 245', () => pm.expect(pm.response.json().kcalBurned).to.eql(245));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"activity\": \"jogging\",\n  \"durationMin\": 30,\n  \"weightKg\": 70\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/workout/burn",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "workout",
+            "burn"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Weekly insights (last week)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(200));",
+              "pm.test('has disclaimer', () => pm.expect(pm.response.json().disclaimer).to.eql('General wellness guidance only. Not medical advice.'));",
+              "pm.test('7-day trend', () => pm.expect(pm.response.json().trend).to.have.lengthOf(7));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/insights/weekly",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "insights",
+            "weekly"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Goal suggestion",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(200));",
+              "pm.test('has disclaimer', () => pm.expect(pm.response.json().disclaimer).to.eql('General wellness guidance only. Not medical advice.'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/goals/suggest",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "goals",
+            "suggest"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Reminder job (cron secret)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status ok', () => pm.response.to.have.status(200));",
+              "pm.test('counts', () => pm.expect(pm.response.json()).to.have.keys('checked', 'sent'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-cron-secret",
+            "value": "{{cronSecret}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/jobs/daily-reminder",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "jobs",
+            "daily-reminder"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -43,3 +43,32 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# --- VitalHabit secrets (AGENT.md §6.1, plan D4/D8) — never commit ---
+**/google-services.json
+**/GoogleService-Info.plist
+lib/firebase_options.dart
+.env
+.env.*
+!.env.example
+api/.env
+**/*service-account*.json
+**/*serviceAccount*.json
+firebase/*-debug.log
+firebase/.firebase/
+
+# Gradle output under android/
+android/build/
+**/*-firebase-adminsdk-*.json
+
+# FlutterFire CLI output: per-developer Firebase app config
+/firebase.json
+web/firebase-messaging-sw.js
+
+# --- Local tooling and planning files, not part of the app ---
+/.impeccable/
+/.kilo/
+/.md/
+/PRODUCT.md
+/.github/modernize/
+/api/coverage/
